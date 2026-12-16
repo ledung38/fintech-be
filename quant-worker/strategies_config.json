@@ -1,0 +1,54 @@
+{
+  "strategies": [
+    {
+      "strategyCode": "combo_spot_top30_1h",
+      "enabled": true,
+      "mode": "SPOT_LONG_ONLY",
+      "universe": "TOP30",
+      "interval": "1h",
+      "maxWeight": 0.4,
+      "barrierTimeoutSec": 3.0,
+      "minBarsRequired": 30,
+      "components": [
+        {
+          "id": "momentum_fast",
+          "processor": "builtin:momentum",
+          "weight": 0.5,
+          "params": {
+            "lookback": 12
+          }
+        },
+        {
+          "id": "momentum_slow",
+          "processor": "builtin:momentum",
+          "weight": 0.5,
+          "params": {
+            "lookback": 24
+          }
+        }
+      ]
+    },
+    {
+      "strategyCode": "alpha6_spot_top30_1d",
+      "enabled": false,
+      "mode": "SPOT_LONG_ONLY",
+      "universe": "TOP30",
+      "interval": "1d",
+      "maxWeight": 0.4,
+      "barrierTimeoutSec": 5.0,
+      "minBarsRequired": 210,
+      "components": [
+        {
+          "id": "alpha6_m13",
+          "processor": "alphas/alpha6/alpha6.py",
+          "weight": 1.0,
+          "params": {
+            "days": "100",
+            "mode": "13",
+            "delay": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

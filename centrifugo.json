@@ -1,0 +1,22 @@
+{
+  "allowed_origins": ["*"],
+  "api_key": "fintrade-centrifugo-api-key",
+  "token_hmac_secret_key": "fintrade-centrifugo-hmac-secret-key",
+  "admin": true,
+  "admin_password": "Admin@123",
+  "admin_secret": "fintrade-centrifugo-admin-secret",
+  "namespaces": [
+    {
+      "name": "public",
+      "allow_subscribe_for_client": true,
+      "presence": true,
+      "history_size": 50,
+      "history_ttl": "300s"
+    },
+    {
+      "name": "personal",
+      "allow_subscribe_for_client": true,
+      "presence": false
+    }
+  ]
+}

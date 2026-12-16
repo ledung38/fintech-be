@@ -1,20 +1,43 @@
-# compiled output
+# Compiled output & Node
 /dist
 /node_modules
+*.tsbuildinfo
+.eslintcache
 
-# Logs
-logs
+# Python (quant-worker)
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs & runtime
+logs/
 *.log
+*.pid
+*.seed
 npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
-# OS
+# OS & Temp
 .DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*.swp
+*~
 
-# Tests
+# Tests & Coverage
 /coverage
 /.nyc_output
 
@@ -34,6 +57,8 @@ lerna-debug.log*
 !.vscode/launch.json
 !.vscode/extensions.json
 
-# ENV
+# Environment variables (giữ lại file mẫu .env.example)
 .env
-
+.env.*
+!.env.example
+!quant-worker/.env.example
