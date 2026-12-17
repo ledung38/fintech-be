@@ -57,8 +57,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: quant-worker/requirements.txt
 
       - name: Install test dependency (numpy)
         run: pip install --no-cache-dir numpy
