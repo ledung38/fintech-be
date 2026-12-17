@@ -12,7 +12,7 @@ const config: DataSourceOptions = {
   password: ENV.DATABASE.DB_PASSWORD,
   database: ENV.DATABASE.DB_NAME,
   entities: [join(__dirname, '/../**/**.entity{.ts,.js}')],
-  migrations: ['dist/migrations/*{.ts,.js}'],
+  migrations: [join(__dirname, '/../migrations/*{.ts,.js}')],
   synchronize: false,
 };
 

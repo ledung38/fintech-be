@@ -7,6 +7,10 @@ export const ENV = {
   PORT: Number(process.env.PORT) || 8000,
   TIME_ZONE: process.env.TIME_ZONE || 'Asia/Ho_Chi_Minh',
   API_KEY: process.env.API_KEY || 'default-api-key-change-me',
+  CORS_ORIGINS: (process.env.CORS_ORIGINS || '*')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
   DATABASE: {
     DB_TYPE: process.env.DB_TYPE || 'postgres',
     DB_HOST: process.env.DB_HOST || 'localhost',
@@ -51,6 +55,9 @@ export const ENV = {
     ADMIN_PASSWORD: process.env.CENTRIFUGO_ADMIN_PASSWORD || 'Admin@123',
     ADMIN_SECRET: process.env.CENTRIFUGO_ADMIN_SECRET || 'fintrade-centrifugo-admin-secret',
     PORT: Number(process.env.CENTRIFUGO_PORT) || 8001,
+    PUBLIC_WS_URL:
+      process.env.CENTRIFUGO_PUBLIC_WS_URL ||
+      `ws://localhost:${Number(process.env.CENTRIFUGO_PORT) || 8001}/connection/websocket`,
   },
   BINANCE: {
     WS_URL: process.env.BINANCE_WS_URL || 'wss://stream.binance.com:9443/ws',

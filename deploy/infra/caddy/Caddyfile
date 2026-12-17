@@ -1,0 +1,43 @@
+{
+	auto_https off
+	admin off
+}
+
+# Listens on loopback 127.0.0.1:8080 behind `tailscale serve --bg http://127.0.0.1:8080`
+# Tailscale automatically handles HTTPS (Let's Encrypt TLS) for https://homeserver.<tailnet>.ts.net
+:8080 {
+	encode zstd gzip
+
+	# Local Caddy healthcheck endpoint
+	handle /caddy-health {
+		respond "ok" 200
+	}
+
+	# 1. Centrifugo WebSocket Gateway (WSS Upgrade)
+	handle /connection/websocket* {
+		reverse_proxy centrifugo:8000 {
+			flush_interval -1
+		}
+	}
+
+	# 2. Next.js internal BFF routes (keep separate from NestJS /api/*)
+	handle /api/auth/refresh {
+		reverse_proxy fintrade-fe:3000
+	}
+	handle /api/revalidate {
+		reverse_proxy fintrade-fe:3000
+	}
+
+	# 3. NestJS Backend REST API & Swagger Docs
+	handle /api/* {
+		reverse_proxy fintrade-be:8000
+	}
+	handle /api-docs* {
+		reverse_proxy fintrade-be:8000
+	}
+
+	# 4. Next.js Frontend Terminal (Default)
+	handle {
+		reverse_proxy fintrade-fe:3000
+	}
+}
