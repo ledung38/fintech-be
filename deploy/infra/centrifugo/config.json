@@ -1,0 +1,18 @@
+{
+  "admin": true,
+  "health": true,
+  "namespaces": [
+    {
+      "name": "public",
+      "allow_subscribe_for_client": true,
+      "presence": true,
+      "history_size": 50,
+      "history_ttl": "300s"
+    },
+    {
+      "name": "personal",
+      "allow_subscribe_for_client": true,
+      "presence": false
+    }
+  ]
+}

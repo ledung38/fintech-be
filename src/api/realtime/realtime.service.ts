@@ -28,7 +28,7 @@ export class RealtimeService {
     this.apiUrl = ENV.CENTRIFUGO.API_URL;
     this.apiKey = ENV.CENTRIFUGO.API_KEY;
     this.tokenSecret = ENV.CENTRIFUGO.TOKEN_SECRET;
-    this.wsUrl = `ws://localhost:${ENV.CENTRIFUGO.PORT}/connection/websocket`;
+    this.wsUrl = ENV.CENTRIFUGO.PUBLIC_WS_URL;
 
     this.axiosClient = axios.create({
       baseURL: this.apiUrl,

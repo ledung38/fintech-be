@@ -17,11 +17,13 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api');
+  app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
   app.useGlobalFilters(new AppErrorHandler(app.get(HttpAdapterHost).httpAdapter));
 
+  const corsOrigin = ENV.CORS_ORIGINS.includes('*') ? true : ENV.CORS_ORIGINS;
   app.enableCors({
-    origin: '*',
+    origin: corsOrigin,
     methods: '*',
     credentials: true,
     allowedHeaders: 'Content-Type, Accept, Authorization, Cache-Control, Idempotency-Key',

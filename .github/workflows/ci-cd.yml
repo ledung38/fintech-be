@@ -1,0 +1,116 @@
+name: FinTrade Backend CI/CD
+
+on:
+  pull_request:
+    branches: ["master", "develop"]
+  push:
+    branches: ["master"]
+  workflow_dispatch:
+    inputs:
+      deploy_quant:
+        description: "Also rebuild and restart Python quant-worker"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: fintrade-be-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # 1. CI: NestJS Unit Tests & Production Build (GitHub-hosted isolated runner)
+  # ----------------------------------------------------------------------------
+  ci-backend:
+    name: CI — NestJS Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Jest unit tests
+        run: npm run test -- --runInBand
+
+      - name: Build production bundle
+        run: npm run build
+
+  # ----------------------------------------------------------------------------
+  # 2. CI: Python Quant Worker Unit Tests (fast pure-numpy tests, ~5s)
+  # ----------------------------------------------------------------------------
+  ci-quant-worker:
+    name: CI — Quant Worker Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependency (numpy)
+        run: pip install --no-cache-dir numpy
+
+      - name: Run Python unit tests
+        working-directory: quant-worker
+        run: python -m unittest discover -s tests -v
+
+  # ----------------------------------------------------------------------------
+  # 3. CD: Deploy to Home Server via Self-Hosted Runner (No SSH / No open ports)
+  # ----------------------------------------------------------------------------
+  deploy-homeserver:
+    name: CD — Deploy Backend to homeserver
+    needs: [ci-backend, ci-quant-worker]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    runs-on: [self-hosted, linux, x64, homeserver]
+    concurrency:
+      group: homeserver-deploy-fintrade-be
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout exact tested commit
+        uses: actions/checkout@v4
+
+      - name: Sync source & ops scripts to /home/dung/apps/fintrade/fintrade-be
+        run: |
+          set -euo pipefail
+          TARGET_DIR="/home/dung/apps/fintrade/fintrade-be"
+          SCRIPTS_DIR="/home/dung/scripts"
+          mkdir -p "${TARGET_DIR}" "${SCRIPTS_DIR}"
+
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='node_modules' \
+            --exclude='dist' \
+            --exclude='logs' \
+            "${GITHUB_WORKSPACE}/" "${TARGET_DIR}/"
+
+          # Keep server deploy & backup scripts synced
+          cp "${GITHUB_WORKSPACE}/deploy/scripts/"*.sh "${SCRIPTS_DIR}/"
+          chmod +x "${SCRIPTS_DIR}/"*.sh
+
+      - name: Build, Migrate & Zero-Drama Restart on homeserver
+        env:
+          DEPLOY_QUANT: ${{ inputs.deploy_quant || false }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${DEPLOY_QUANT}" == "true" ]]; then
+            /home/dung/scripts/deploy-service.sh be --quant
+          else
+            /home/dung/scripts/deploy-service.sh be
+          fi

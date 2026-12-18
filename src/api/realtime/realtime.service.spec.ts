@@ -19,6 +19,7 @@ describe('RealtimeService (Centrifugo HTTP Publisher & JWT Tokens)', () => {
       const res = service.generateConnectionToken(101, 3600);
 
       expect(res.token).toBeDefined();
+      expect(res.wsUrl).toBe(ENV.CENTRIFUGO.PUBLIC_WS_URL);
       expect(res.userId).toBe(101);
       expect(res.expiresIn).toBe(3600);
 

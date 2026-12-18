@@ -1,0 +1,196 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  fintrade-net:
+    name: fintrade-net
+    driver: bridge
+
+volumes:
+  fintrade-pg-data:
+  fintrade-redis-data:
+  fintrade-rabbitmq-data:
+  fintrade-kafka-data:
+  fintrade-caddy-data:
+  fintrade-caddy-config:
+
+services:
+  # 1. Caddy Reverse Proxy — Single Entrypoint (bound strictly to 127.0.0.1:8080 for Tailscale Serve)
+  caddy:
+    container_name: fintrade-caddy
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    cpus: 0.5
+    networks:
+      - fintrade-net
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - fintrade-caddy-data:/data
+      - fintrade-caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/caddy-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # 2. PostgreSQL 15 — Double-Entry Ledger, Orders, Trades, Klines, Snapshots
+  db:
+    container_name: fintrade-pg
+    image: postgres:15.8-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1024m
+    cpus: 1.0
+    networks:
+      - fintrade-net
+    # Bind strictly to loopback for optional SSH tunnel debugging (never 0.0.0.0!)
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      POSTGRES_DB: ${DB_NAME:-fintrade_db}
+      TZ: UTC
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "effective_cache_size=768MB"
+      - "-c"
+      - "work_mem=8MB"
+      - "-c"
+      - "max_connections=100"
+      - "-c"
+      - "log_min_duration_statement=1000"
+    volumes:
+      - fintrade-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-fintrade_db}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # 3. Redis 7 — Distributed Idempotency Lock & Cache (internal only, no host port)
+  redis:
+    container_name: fintrade-redis
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    cpus: 0.5
+    networks:
+      - fintrade-net
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "192mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
+    volumes:
+      - fintrade-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # 4. RabbitMQ 3.13 — Transaction & Domain Event Plane (AMQP internal, UI on loopback only)
+  rabbitmq:
+    container_name: fintrade-rabbitmq
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 0.5
+    networks:
+      - fintrade-net
+    # Management UI accessible only via SSH tunnel: ssh -L 15672:127.0.0.1:15672 dung@homeserver
+    ports:
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-fintrade}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?RABBITMQ_PASS is required}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit vm_memory_high_watermark {absolute,350MiB}"
+    volumes:
+      - fintrade-rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 25s
+
+  # 5. Apache Kafka 3.7 (KRaft Mode, no ZooKeeper, NVMe retention capped)
+  kafka:
+    container_name: fintrade-kafka
+    image: apache/kafka:3.7.0
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 768m
+    cpus: 1.0
+    networks:
+      - fintrade-net
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_LOG_RETENTION_BYTES: 536870912
+      KAFKA_LOG_SEGMENT_BYTES: 67108864
+      KAFKA_JVM_PERFORMANCE_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - fintrade-kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      interval: 25s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # 6. Centrifugo v5 — Dedicated Go WebSocket Server (~30MB RAM, proxied via Caddy)
+  centrifugo:
+    container_name: fintrade-centrifugo
+    image: centrifugo/centrifugo:v5
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    cpus: 0.5
+    networks:
+      - fintrade-net
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json:ro
+    command: centrifugo -c /centrifugo/config.json
+    environment:
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:?CENTRIFUGO_API_KEY is required}
+      CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:?CENTRIFUGO_TOKEN_SECRET is required}
+      CENTRIFUGO_ADMIN_PASSWORD: ${CENTRIFUGO_ADMIN_PASSWORD:?CENTRIFUGO_ADMIN_PASSWORD is required}
+      CENTRIFUGO_ADMIN_SECRET: ${CENTRIFUGO_ADMIN_SECRET:?CENTRIFUGO_ADMIN_SECRET is required}
+      # Restrict WebSocket origins to your Tailscale HTTPS domain (e.g. https://homeserver.<tailnet>.ts.net)
+      CENTRIFUGO_ALLOWED_ORIGINS: ${TAILSCALE_ORIGIN:?TAILSCALE_ORIGIN is required}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3

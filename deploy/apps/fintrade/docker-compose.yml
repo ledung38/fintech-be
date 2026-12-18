@@ -1,0 +1,118 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  fintrade-net:
+    external: true
+
+services:
+  # 1. NestJS Algorithmic Trading & Execution Backend
+  fintrade-be:
+    container_name: fintrade-be
+    build:
+      context: ./fintrade-be
+      dockerfile: Dockerfile
+      target: production
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1024m
+    cpus: 1.5
+    networks:
+      - fintrade-net
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 8000
+      # Force internal Docker DNS names on fintrade-net
+      DB_HOST: db
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_URI: amqp://${RABBITMQ_USER:-fintrade}:${RABBITMQ_PASS}@rabbitmq:5672
+      KAFKA_BROKERS: kafka:29092
+      CENTRIFUGO_API_URL: http://centrifugo:8000/api
+      CENTRIFUGO_PUBLIC_WS_URL: ${NEXT_PUBLIC_CENTRIFUGO_WS_URL}
+      CORS_ORIGINS: ${NEXT_PUBLIC_SITE_URL}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # 2. Next.js 15 Standalone Trading Terminal Frontend
+  fintrade-fe:
+    container_name: fintrade-fe
+    build:
+      context: ./fintrade-fe
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        ENVIRONMENT: production
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required}
+        NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:?NEXT_PUBLIC_BASE_URL is required}
+        NEXT_PUBLIC_CENTRIFUGO_WS_URL: ${NEXT_PUBLIC_CENTRIFUGO_WS_URL:?NEXT_PUBLIC_CENTRIFUGO_WS_URL is required}
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - fintrade-net
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
+      NEXT_PUBLIC_CENTRIFUGO_WS_URL: ${NEXT_PUBLIC_CENTRIFUGO_WS_URL}
+      REVALIDATION_SECRET: ${REVALIDATION_SECRET:-}
+    depends_on:
+      fintrade-be:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # 3. Python Quant Worker (Opt-in via: docker compose --profile quant up -d)
+  quant-worker:
+    container_name: fintrade-quant-worker
+    profiles:
+      - quant
+    build:
+      context: ./fintrade-be/quant-worker
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 768m
+    cpus: 1.0
+    networks:
+      - fintrade-net
+    environment:
+      FINTRADE_API_URL: http://fintrade-be:8000
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_TOPIC_CANDLES: market.candles
+      KAFKA_GROUP_ID: fintrade-quant-worker
+      RABBITMQ_URI: amqp://${RABBITMQ_USER:-fintrade}:${RABBITMQ_PASS}@rabbitmq:5672
+      RABBITMQ_SIGNAL_QUEUE: trading.signals
+      RABBITMQ_SIGNAL_DLX: signals.dlx
+      RABBITMQ_SIGNAL_DLQ: trading.signals.dlq
+      RABBITMQ_REBALANCE_QUEUE: trading.rebalance
+      RABBITMQ_REBALANCE_DLX: rebalance.dlx
+      RABBITMQ_REBALANCE_DLQ: trading.rebalance.dlq
+      SYMBOLS: ${QUANT_SYMBOLS:-BTCUSDT,ETHUSDT,SOLUSDT}
+      INTERVALS: ${BINANCE_KLINE_INTERVALS:-1m,5m,15m,1h,4h,1d}
+      WARMUP_BARS: ${KLINE_WARMUP_BARS:-1000}
+      ALPHA_RSI_PERIOD: 14
+      BQSIM_PATH: /opt/bqsim
+      STRATEGIES_CONFIG_PATH: /app/strategies_config.json
+      BARRIER_TIMEOUT_SEC: 3.0
+    volumes:
+      - ${BQSIM_HOST_PATH:-./BQSim}:/opt/bqsim:ro
+    depends_on:
+      fintrade-be:
+        condition: service_healthy
