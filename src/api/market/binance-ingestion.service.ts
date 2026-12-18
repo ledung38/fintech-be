@@ -346,6 +346,8 @@ export class BinanceIngestionService implements OnModuleInit, OnModuleDestroy {
           close: String(k.c),
           volume: String(k.v),
           quoteVolume: k.q !== undefined ? String(k.q) : undefined,
+          takerBuyVolume: k.V !== undefined ? String(k.V) : undefined,
+          takerBuyQuoteVolume: k.Q !== undefined ? String(k.Q) : undefined,
           tradesCount: Number(k.n || 0),
           isClosed: Boolean(k.x),
         };

@@ -38,7 +38,9 @@ export interface Candlestick {
   low: string;
   close: string;
   volume: string;
-  quoteVolume?: string;  // Khối lượng giao dịch quy đổi USDT (cột 7 Binance kline)
+  quoteVolume?: string;          // Khối lượng giao dịch quy đổi USDT (cột 7 Binance kline)
+  takerBuyVolume?: string;       // Khối lượng mua chủ động theo base asset (cột 9 Binance kline / WS k.V)
+  takerBuyQuoteVolume?: string;  // Khối lượng mua chủ động theo quote USDT (cột 10 Binance kline / WS k.Q)
   tradesCount: number;
   isClosed: boolean;
 }
