@@ -12,7 +12,7 @@ RUN apt-get update \
   && tar -xzf ta-lib-0.4.0-src.tar.gz \
   && cd ta-lib \
   && ./configure --prefix=/usr/local \
-  && make -j"$(nproc)" \
+  && make -j1 \
   && make install \
   && ldconfig \
   && rm -rf /tmp/build /var/lib/apt/lists/*
