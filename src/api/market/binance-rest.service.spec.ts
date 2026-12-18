@@ -57,6 +57,9 @@ describe('BinanceRestService (Historical Klines Client)', () => {
     expect(candles[0].symbol).toBe('BTCUSDT');
     expect(candles[0].interval).toBe('5m');
     expect(candles[0].close).toBe('65200.00');
+    expect(candles[0].quoteVolume).toBe('7800000');
+    expect(candles[0].takerBuyVolume).toBe('60');
+    expect(candles[0].takerBuyQuoteVolume).toBe('3900000');
     expect(candles[0].isClosed).toBe(true);
     expect(service.getLastUsedWeight1m()).toBe(42);
   });

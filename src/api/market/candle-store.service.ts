@@ -32,6 +32,14 @@ export class CandleStoreService {
     return new BigNumber(value).toFixed(8);
   }
 
+  private normalizeOptionalDecimal(value?: string): string {
+    if (value === undefined || value === null || value === '') {
+      return '0.00000000';
+    }
+    const bn = new BigNumber(value);
+    return bn.isFinite() ? bn.toFixed(8) : '0.00000000';
+  }
+
   private toEntity(candle: Candlestick): Partial<MarketCandle> {
     return {
       symbol: candle.symbol.toUpperCase(),
@@ -43,6 +51,11 @@ export class CandleStoreService {
       low: this.normalizeDecimal(candle.low),
       close: this.normalizeDecimal(candle.close),
       volume: this.normalizeDecimal(candle.volume),
+      quoteVolume: this.normalizeOptionalDecimal(candle.quoteVolume),
+      takerBuyVolume: this.normalizeOptionalDecimal(candle.takerBuyVolume),
+      takerBuyQuoteVolume: this.normalizeOptionalDecimal(
+        candle.takerBuyQuoteVolume,
+      ),
       tradesCount: candle.tradesCount ?? 0,
     };
   }
@@ -58,6 +71,9 @@ export class CandleStoreService {
       low: row.low,
       close: row.close,
       volume: row.volume,
+      quoteVolume: row.quoteVolume,
+      takerBuyVolume: row.takerBuyVolume,
+      takerBuyQuoteVolume: row.takerBuyQuoteVolume,
       tradesCount: row.tradesCount,
       isClosed: true,
     };
@@ -93,6 +109,18 @@ export class CandleStoreService {
         low: this.normalizeDecimal(c.low),
         close: this.normalizeDecimal(c.close),
         volume: this.normalizeDecimal(c.volume),
+        quoteVolume:
+          c.quoteVolume !== undefined
+            ? this.normalizeOptionalDecimal(c.quoteVolume)
+            : undefined,
+        takerBuyVolume:
+          c.takerBuyVolume !== undefined
+            ? this.normalizeOptionalDecimal(c.takerBuyVolume)
+            : undefined,
+        takerBuyQuoteVolume:
+          c.takerBuyQuoteVolume !== undefined
+            ? this.normalizeOptionalDecimal(c.takerBuyQuoteVolume)
+            : undefined,
         isClosed: true,
       });
     }
@@ -182,6 +210,9 @@ export class CandleStoreService {
           'low',
           'close',
           'volume',
+          'quote_volume',
+          'taker_buy_volume',
+          'taker_buy_quote_volume',
           'trades_count',
           'updated_at',
         ],

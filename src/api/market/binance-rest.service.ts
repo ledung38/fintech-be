@@ -115,6 +115,8 @@ export class BinanceRestService {
         close: String(item[4]),
         volume: String(item[5]),
         quoteVolume: String(item[7] ?? '0'),
+        takerBuyVolume: String(item[9] ?? '0'),
+        takerBuyQuoteVolume: String(item[10] ?? '0'),
         tradesCount: Number(item[8] || 0),
         isClosed,
       });
