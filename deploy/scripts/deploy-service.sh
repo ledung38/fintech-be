@@ -49,12 +49,20 @@ wait_for_url() {
 tag_rollback_image() {
   local service="$1"
   local container="$2"
-  local current_img
-  current_img="$(docker inspect --format='{{.Image}}' "${container}" 2>/dev/null || true)"
-  if [[ -n "${current_img}" ]]; then
-    docker tag "${current_img}" "fintrade-${service}:rollback"
-    echo "[deploy] Saved rollback tag: fintrade-${service}:rollback -> ${current_img:0:19}"
+  local img_ref
+  # Prefer named image ref (.Config.Image) over raw digest (.Image) for Docker 29 containerd compatibility
+  img_ref="$(docker inspect --format='{{.Config.Image}}' "${container}" 2>/dev/null || true)"
+  if [[ -z "${img_ref}" ]] || ! docker image inspect "${img_ref}" >/dev/null 2>&1; then
+    img_ref="$(docker inspect --format='{{.Image}}' "${container}" 2>/dev/null || true)"
   fi
+
+  if [[ -n "${img_ref}" ]] && docker image inspect "${img_ref}" >/dev/null 2>&1; then
+    if docker tag "${img_ref}" "fintrade-${service}:rollback" 2>/dev/null; then
+      echo "[deploy] Saved rollback tag: fintrade-${service}:rollback -> ${img_ref}"
+      return 0
+    fi
+  fi
+  echo "[deploy] Notice: Skipped rollback tag (previous image not taggable locally)."
 }
 
 case "${ACTION}" in
